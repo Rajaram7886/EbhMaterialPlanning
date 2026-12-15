@@ -758,6 +758,10 @@ namespace EBHMaterialPlanning
         // Values each combo column offers. A DataTable value missing from them makes SAP refuse the Fill with
         // "Form - Bad Value", so Fill adds any missing one first.
         private readonly Dictionary<string, HashSet<string>> choices = new Dictionary<string, HashSet<string>>();
+        /// <summary>Size of every AlphaNumeric DataTable column (SAP's limit is 254). Fill clips longer text, since
+        /// SetValue otherwise fails with "Data Table - exceeds column data size [66000-148]".</summary>
+        private const int TextSize = 254;
+        private readonly HashSet<string> textCols = new HashSet<string>();
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         /// <summary>Row of the DataTable the user clicked last (-1 = none).</summary>
         public int Current = -1;
@@ -778,7 +782,8 @@ namespace EBHMaterialPlanning
         /// <summary>Adds a column. Text columns are 254 characters; numbers are right-aligned by SAP.</summary>
         public GridTable Column(string uid, string title, SAPbouiCOM.BoFieldsType type = SAPbouiCOM.BoFieldsType.ft_AlphaNumeric, int width = 0, bool editable = false)
         {
-            Table.Columns.Add(uid, type, type == SAPbouiCOM.BoFieldsType.ft_AlphaNumeric ? 254 : 0);
+            Table.Columns.Add(uid, type, type == SAPbouiCOM.BoFieldsType.ft_AlphaNumeric ? TextSize : 0);
+            if (type == SAPbouiCOM.BoFieldsType.ft_AlphaNumeric) textCols.Add(uid);
             cols.Add(uid);
             titles[uid] = title;
             if (editable) editableCols.Add(uid);
@@ -971,7 +976,11 @@ namespace EBHMaterialPlanning
                     if (cache[r][c] == key) continue;
                     HashSet<string> known;
                     if (choices.TryGetValue(cols[c], out known) && !known.Contains(key)) AddChoice(cols[c], key, key);
-                    Table.SetValue(cols[c], r, Native(rows[r][c]));
+                    object v = Native(rows[r][c]);
+                    string text = v as string;
+                    if (text != null && text.Length > TextSize && textCols.Contains(cols[c]))
+                        v = text.Substring(0, TextSize - 3) + "...";
+                    Table.SetValue(cols[c], r, v);
                     cache[r][c] = key;
                 }
             if (Current >= rows.Count) Current = -1;

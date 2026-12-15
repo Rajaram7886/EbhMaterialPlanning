@@ -15,6 +15,8 @@ namespace EBHMaterialPlanning
     public sealed class PlanStore
     {
         public const string FieldPdo = "U_EBH_PRODUCTIONNO", FieldPdoLine = "U_EBH_PRODLINE";
+        /// <summary>Size of PRQ1.U_EBH_PRODLINE, as DBSetup creates it.</summary>
+        private const int PdoLineSize = 150;
         /// <summary>Planned Price After Discount / Line Total of a Purchase Request (and Purchase Order) line - see CreatePurchaseRequest.</summary>
         public const string FieldPafd = "U_EBH_PRICEAFTERDISCOUNT", FieldLineTotal = "U_EBH_LINETOTAL";
         private const int ObjPurchaseRequest = 1470000113, ObjProductionOrder = 202, ObjPurchaseOrder = 22, ObjInventoryTransferRequest = 1250000001;
@@ -1078,6 +1080,10 @@ namespace EBHMaterialPlanning
                     // above (one number for an ordinary, non-merged row). A member from a different order is still
                     // fully tracked in @EBH_PRQMAP below, never relied on through this field.
                     string sameOrderLines = string.Join(",", members.Where(m => m.PdoEntry == r.PdoEntry).Select(m => m.PdoLine).Distinct().OrderBy(l => l).Select(l => l.ToString(Inv)).ToArray());
+                    // The field holds 150 characters (DBSetup). A longer list (a row merged from very many lines) is cut at
+                    // the last whole line number that fits, so Add() is not refused with "data too large for the field".
+                    if (sameOrderLines.Length > PdoLineSize)
+                        sameOrderLines = sameOrderLines.Substring(0, sameOrderLines.LastIndexOf(',', PdoLineSize));
                     oDoc.Lines.UserFields.Fields.Item(FieldPdoLine).Value = sameOrderLines;
                     oDoc.Lines.UserFields.Fields.Item("U_EBH_ValidTill").Value = ToDate(r.ValidUntil);
                     if (r.Catalog.Length > 0) oDoc.Lines.UserFields.Fields.Item("U_EBH_CATLOG").Value = r.Catalog;
